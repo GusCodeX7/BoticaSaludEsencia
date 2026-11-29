@@ -7,8 +7,8 @@ class UsuarioController
     public function index(): array { return $this->modelo->listar(); }
     public function ver(int $id) { return $this->modelo->buscarPorId($id); }
 
-    public function guardar(string $nombre, string $usuario, string $clave, string $rol): bool
+    public function guardar(string $nombre, string $usuario, string $clave, string $rol, $dni, $apellidos, $celular, $estado): bool
     {
-        return $this->modelo->registrar($nombre, $usuario, $clave, $rol);
+        return $this->modelo->registrar($nombre, $usuario, $clave, $rol, $dni, $apellidos, $celular, $estado);
     }
 }
