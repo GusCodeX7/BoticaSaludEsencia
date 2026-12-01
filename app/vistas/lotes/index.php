@@ -115,5 +115,4 @@ $lotes = $controlador->listar();
         </tr>
 
     <?php } ?>
-    
 </table>
