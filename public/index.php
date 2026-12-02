@@ -1,9 +1,50 @@
 <?php
-// Página de inicio y rutas sencillas para mostrar las vistas del Hito 1.
+session_start();
+ob_start();
+define('ENTRADA', true);
 $modulo = $_GET['modulo'] ?? 'inicio';
-$permitidos = ['inicio', 'medicamentos', 'usuarios', 'lotes', 'ventas', 'inventario', 'alertas'];
-if (!in_array($modulo, $permitidos, true)) { $modulo = 'inicio'; }
-$titulo = ucfirst($modulo);
+$error = '';
+
+if ($modulo === 'salir') {
+    $_SESSION = [];
+    session_destroy();
+    header('Location: ?modulo=login');
+    exit;
+}
+
+if (!isset($_SESSION['id_usuario'])) {
+    $modulo = 'login';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'entrar') {
+        require_once __DIR__ . '/../app/controladores/LoginController.php';
+        try {
+            $login = new LoginController();
+            if ($login->entrar(trim($_POST['usuario'] ?? ''), $_POST['clave'] ?? '')) {
+                header('Location: ?modulo=inicio');
+                exit;
+            }
+            $error = 'Usuario o contraseña incorrectos.';
+        } catch (PDOException $e) {
+            $error = 'No se pudo conectar a la base de datos. Revisa config.php.';
+        }
+    }
+} else {
+    $esAdmin = $_SESSION['rol'] === 'Administrador';
+    if (!$esAdmin && $modulo === 'inicio') { $modulo = 'ventas'; }
+    if ($esAdmin) {
+        $permitidos = ['inicio', 'usuarios', 'medicamentos', 'lotes', 'inventario', 'alertas', 'ventas'];
+    } else {
+        $permitidos = ['inventario', 'ventas'];
+    }
+    if (!in_array($modulo, $permitidos, true)) {
+        http_response_code(403);
+        $modulo = 'sin_permiso';
+    }
+    // Los vendedores no pueden guardar medicamentos, usuarios ni lotes.
+    if (!$esAdmin && $_SERVER['REQUEST_METHOD'] === 'POST' && $modulo !== 'ventas') {
+        http_response_code(403);
+        $modulo = 'sin_permiso';
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -15,23 +56,36 @@ $titulo = ucfirst($modulo);
 </head>
 <body>
 <header><h1>Botica SaludEsencia</h1><p>Sistema de inventario y ventas</p></header>
+<?php if (isset($_SESSION['id_usuario'])) { ?>
 <nav>
-    <a href="?modulo=inicio">Inicio</a>
-    <a href="?modulo=medicamentos">Medicamentos</a>
-    <a href="?modulo=lotes">Lotes</a>
+    <?php if ($esAdmin) { ?><a href="?modulo=inicio">Inicio</a>
+    <a href="?modulo=medicamentos">Medicamentos</a><?php } ?>
+    <?php if ($esAdmin) { ?>
+<a href="?modulo=lotes">Lotes</a><?php } ?>
     <a href="?modulo=inventario">Inventario</a>
-    <a href="?modulo=alertas">Alertas</a>
+    <?php if ($esAdmin) { ?>
+<a href="?modulo=alertas">Alertas</a><?php } ?>
     <a href="?modulo=ventas">Ventas</a>
-    <a href="?modulo=usuarios">Usuarios</a>
+    <?php if ($esAdmin) { ?>
+<a href="?modulo=usuarios">Usuarios</a><?php } ?>
+    <a href="?modulo=salir">Cerrar sesión</a>
 </nav>
+<?php } ?>
 <main>
 <?php
-if ($modulo === 'inicio') {
-    echo '<h2>Panel principal</h2><p>Bienvenido al sistema de la Botica SaludEsencia.</p><p>Selecciona un módulo del menú para revisar sus formularios y tablas.</p>';
+if ($modulo === 'login') {
+    require __DIR__ . '/../app/vistas/login.php';
+} elseif ($modulo === 'sin_permiso') {
+    echo '<h2>Acceso no permitido</h2><p>No tienes permiso para este módulo.</p>';
+} elseif ($modulo === 'inicio') {
+    require __DIR__ . '/../app/vistas/inicio/index.php';
 } else {
     $archivo = __DIR__ . '/../app/vistas/' . $modulo . '/index.php';
-    if (file_exists($archivo)) { require $archivo; }
-    else { echo '<h2>' . htmlspecialchars($titulo) . '</h2><p>Vista en preparación.</p>'; }
+    try {
+        if (file_exists($archivo)) { require $archivo; }
+    } catch (PDOException $e) {
+        echo '<p class="error">Revisa la conexión con MySQL.</p>';
+    }
 }
 ?>
 </main>
