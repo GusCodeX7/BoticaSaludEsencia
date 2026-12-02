@@ -52,7 +52,7 @@ if (!isset($_SESSION['id_usuario'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Botica SaludEsencia</title>
-    <link rel="stylesheet" href="estilo.css">
+    <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
 <header><h1>Botica SaludEsencia</h1><p>Sistema de inventario y ventas</p></header>
