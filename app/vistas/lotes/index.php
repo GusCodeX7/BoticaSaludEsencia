@@ -1,46 +1,94 @@
 <?php
+if (!defined('ENTRADA')) { http_response_code(403); exit; }
+
 require_once __DIR__ . '/../../controladores/LoteController.php';
-require_once __DIR__ . '/../../controladores/MedicamentoController.php';
-$controlador = new LoteController();
-$medicamentos = (new MedicamentoController())->index();
-$mensaje = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'guardar_lote') {
-    $id = filter_var($_POST['id_medicamento'] ?? '', FILTER_VALIDATE_INT);
-    $cantidad = filter_var($_POST['cantidad'] ?? '', FILTER_VALIDATE_INT);
-    $codigo = trim($_POST['codigo_lote'] ?? '');
-    $fecha = $_POST['fecha_vencimiento'] ?? '';
-    $fechaValida = DateTime::createFromFormat('!Y-m-d', $fecha);
-    if (!$id || !$cantidad || $cantidad <= 0 || $codigo === '' || !$fechaValida || $fechaValida->format('Y-m-d') !== $fecha) {
-        $mensaje = 'Completa correctamente los datos del lote.';
-    } else {
-        try {
-            if ($controlador->registrar($id, $codigo, $cantidad, $fecha)) {
-                header('Location: ?modulo=lotes&ok=1');
-                exit;
-            }
-            $mensaje = 'No se pudo registrar el lote.';
-        } catch (PDOException $e) { $mensaje = 'No se pudo registrar el lote. Verifica el medicamento seleccionado.'; }
+
+$controller = new LoteController();
+$mensaje = isset($_GET['ok']) ? 'Lote registrado; stock actualizado.' : '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $controller->guardarDesdeFormulario($_POST);
+        header('Location: ?modulo=lotes&ok=1');
+        exit;
+    } catch (Throwable $e) {
+        $mensaje = $e->getMessage();
     }
 }
-if (isset($_GET['ok'])) $mensaje = 'Lote registrado correctamente.';
-$lotes = $controlador->listar();
+
+$medicamentos = $controller->listarMedicamentos();
+$lotes = $controller->listarLotes();
+$pre = (int)($_GET['medicamento'] ?? 0);
+$hoy = date('Y-m-d');
+$en30Dias = date('Y-m-d', strtotime('+30 days'));
 ?>
-<h2>Lotes</h2>
-<p>Registro de lotes y control de cantidades por fecha de vencimiento.</p>
-<?php if ($mensaje): ?><p class="mensaje"><?= htmlspecialchars($mensaje) ?></p><?php endif; ?>
-<form method="post" action="?modulo=lotes">
-<input type="hidden" name="accion" value="guardar_lote">
-<label>Medicamento<select name="id_medicamento" required><option value="">Seleccionar</option>
-<?php foreach ($medicamentos as $m): ?><option value="<?= (int)$m['id_medicamento'] ?>"><?= htmlspecialchars($m['nombre']) ?></option><?php endforeach; ?>
-</select></label>
-<label>Código de lote<input name="codigo_lote" required maxlength="50"></label>
-<label>Cantidad<input name="cantidad" type="number" min="1" required></label>
-<label>Fecha de vencimiento<input name="fecha_vencimiento" type="date" required></label>
-<button type="submit">Guardar lote</button>
+
+<h2>Registrar lote</h2>
+<p>Selecciona un medicamento existente. Cada entrega nueva lleva su código real y fecha de vencimiento.</p>
+
+<?php if ($mensaje): ?>
+    <p class="mensaje"><?= htmlspecialchars($mensaje) ?></p>
+<?php endif; ?>
+
+<form method="post">
+    <label>Medicamento y presentación
+        <select name="producto" required>
+            <option value="">Seleccionar</option>
+            <?php foreach ($medicamentos as $m): ?>
+                <?php foreach (presentaciones($m) as $tipo => $nombre): ?>
+                    <option value="<?= $m['id_medicamento'] . ':' . $tipo ?>" <?= $pre === (int)$m['id_medicamento'] && $tipo === 'unidad' ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($m['nombre'] . ' - ' . $nombre) ?>
+                    </option>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+        </select>
+    </label>
+
+    <label>Código del lote
+        <input name="codigo_lote" maxlength="50" required>
+    </label>
+
+    <label>Cantidad de presentaciones recibidas
+        <input type="number" min="1" name="cantidad_presentaciones" required>
+    </label>
+
+    <p>Las unidades por blíster y los blísteres por caja se toman de Medicamentos. El stock se guarda en unidades individuales.</p>
+
+    <label>Fecha de vencimiento
+        <input type="date" name="fecha_vencimiento" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" required>
+    </label>
+
+    <button>Registrar lote</button>
 </form>
+
 <h3>Lotes registrados</h3>
-<table><tr><th>ID</th><th>Medicamento</th><th>Código</th><th>Cantidad</th><th>Vencimiento</th></tr>
-<?php foreach ($lotes as $l): ?>
-<tr><td><?= (int)$l['id_lote'] ?></td><td><?= htmlspecialchars($l['medicamento']) ?></td><td><?= htmlspecialchars($l['codigo_lote']) ?></td><td><?= (int)$l['cantidad'] ?></td><td><?= htmlspecialchars($l['fecha_vencimiento']) ?></td></tr>
-<?php endforeach; ?>
-</table>
+<div class="tabla">
+    <table>
+        <tr>
+            <th>Medicamento</th>
+            <th>Lote</th>
+            <th>Ingreso</th>
+            <th>Unidades restantes</th>
+            <th>Vencimiento</th>
+            <th>Estado</th>
+        </tr>
+        <?php foreach ($lotes as $l): ?>
+            <?php
+            $estado = 'Vigente';
+            if ($l['fecha_vencimiento'] <= $hoy) {
+                $estado = 'Vencido / inactivo';
+            } elseif ($l['fecha_vencimiento'] <= $en30Dias) {
+                $estado = 'Próximo a vencer';
+            }
+            ?>
+            <tr>
+                <td><?= htmlspecialchars($l['medicamento']) ?></td>
+                <td><?= htmlspecialchars($l['codigo_lote']) ?></td>
+                <td><?= (int)$l['cantidad_presentaciones'] . ' ' . htmlspecialchars($l['presentacion']) ?>(s)</td>
+                <td><?= (int)$l['cantidad'] ?></td>
+                <td><?= htmlspecialchars($l['fecha_vencimiento']) ?></td>
+                <td><?= $estado ?></td>
+            </tr>
+        <?php endforeach; ?>
+    </table>
+</div>

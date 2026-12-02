@@ -3,15 +3,25 @@ require_once __DIR__ . '/../modelos/Medicamento.php';
 
 class MedicamentoController
 {
-    private Medicamento $modelo;
-    public function __construct() { $this->modelo = new Medicamento(); }
+    private $modelo;
 
-    // Muestra el listado de medicamentos.
-    public function index(): array { return $this->modelo->listar(); }
+    public function __construct()
+    {
+        $this->modelo = new Medicamento();
+    }
 
-    // Recibe los datos del formulario y registra el medicamento.
-    public function guardar(array $datos): string
+    public function index()
+    {
+        return $this->modelo->listar();
+    }
+
+    public function guardar($datos)
     {
         return $this->modelo->registrar($datos);
+    }
+
+    public function actualizar($id, $datos)
+    {
+        return $this->modelo->actualizar($id, $datos);
     }
 }
